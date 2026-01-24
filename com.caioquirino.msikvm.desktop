@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=MSI KVM GUI
+Comment=Control MSI Monitor Inputs
+Exec=msi-kvm-gui
+Icon=video-display
+Type=Application
+Categories=Utility;System;
+Terminal=false

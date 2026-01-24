@@ -1,0 +1,10 @@
+src/
+pkg/
+*.pkg.tar.zst
+*.log
+msi-kvm-git/
+__pycache__/
+*.egg-info/
+build/
+dist/
+*.pyc

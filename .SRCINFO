@@ -1,0 +1,19 @@
+pkgbase = msi-kvm-git
+	pkgdesc = Control input switching for MSI MPG 321URX QD-OLED monitors via DDC/CI
+	pkgver = 1.0.0.r0.gGIT_HASH_HERE
+	pkgrel = 1
+	url = https://github.com/caioquirino/msi-kvm-linux
+	arch = any
+	license = MIT
+	makedepends = git
+	makedepends = python-setuptools
+	depends = python
+	depends = ddcutil
+	depends = python-pystray
+	depends = python-pillow
+	provides = msi-kvm
+	conflicts = msi-kvm
+	source = git+file:///../../msi-kvm-linux
+	md5sums = SKIP
+
+pkgname = msi-kvm-git
