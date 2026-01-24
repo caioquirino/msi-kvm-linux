@@ -1,0 +1,65 @@
+name: Build and Release Packages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'setup.py'
+      - 'PKGBUILD'
+      - '.github/workflows/release.yml'
+      - 'scripts/build_packages.sh'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install FPM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ruby ruby-dev build-essential
+          sudo gem install fpm
+
+      - name: Build Deb and RPM
+        run: |
+          chmod +x scripts/build_packages.sh
+          scripts/build_packages.sh
+
+      - name: Build Arch Package
+        uses: docker://archlinux:base-devel
+        with:
+          args: |
+            bash -c "
+              useradd builduser -m
+              passwd -d builduser
+              printf 'builduser ALL=(ALL) ALL\n' | tee -a /etc/sudoers
+              chown -R builduser:builduser .
+              su builduser -c '
+                 makepkg -s --noconfirm
+              '
+            "
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            *.deb
+            *.rpm
+            *.pkg.tar.zst
+          tag_name: v${{ github.run_number }} # Usage run number as simple versioning if no tag
+          name: Release v${{ github.run_number }}
+          draft: false
+          prerelease: false
