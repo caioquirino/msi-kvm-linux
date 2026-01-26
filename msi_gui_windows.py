@@ -45,10 +45,10 @@ class MSIWindowsGUI:
                 
             menu_items.append(pystray.MenuItem(label, self.on_switch_input(code_int)))
             
-        menu_items.append(pystray.Menu.Separator())
+        menu_items.append(pystray.Menu.SEPARATOR)
         menu_items.append(pystray.MenuItem("Settings", self.on_open_settings))
         menu_items.append(pystray.MenuItem("Refresh", self.on_refresh))
-        menu_items.append(pystray.Menu.Separator())
+        menu_items.append(pystray.Menu.SEPARATOR)
         menu_items.append(pystray.MenuItem("Quit", self.on_quit))
         
         return pystray.Menu(*menu_items)
