@@ -92,7 +92,11 @@ jobs:
 
       - name: Build Executable
         run: |
-          pyinstaller --noconsole --onefile --name msi-kvm-windows --add-data "com.caioquirino.msikvm.desktop;." msi_gui_windows.py
+          # --onefile creates a single self-contained .exe
+          # --noconsole hides the cmd window
+          # We don't need --add-data if we don't have external assets like icons yet, 
+          # but we can keep it for future use.
+          pyinstaller --noconsole --onefile --name msi-kvm-windows msi_gui_windows.py
 
       - name: Upload Release Asset
         uses: softprops/action-gh-release@v1

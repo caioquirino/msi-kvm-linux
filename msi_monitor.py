@@ -35,17 +35,31 @@ class MSIMonitor:
         if get_monitors:
             logger.info("Attempting to detect monitor via monitorcontrol...")
             try:
-                for monitor in get_monitors():
-                    with monitor:
-                        caps = monitor.get_vcp_capabilities()
-                        model = caps.get('model', '').upper()
-                        mfg = caps.get('mfg', '').upper()
-                        if "MSI" in model or "MSI" in mfg or "MAG" in model or "MPG" in model:
-                            logger.info(f"Found MSI monitor via monitorcontrol: {model}")
-                            self.monitor = monitor
-                            return
+                monitors = get_monitors()
+                found_monitors = []
+                for monitor in monitors:
+                    found_monitors.append(monitor)
+                    try:
+                        with monitor:
+                            caps = monitor.get_vcp_capabilities()
+                            model = caps.get('model', '').upper()
+                            mfg = caps.get('mfg', '').upper()
+                            logger.info(f"Found monitor: {mfg} {model}")
+                            if "MSI" in model or "MSI" in mfg or "MAG" in model or "MPG" in model:
+                                logger.info(f"Matched MSI monitor via capabilities: {model}")
+                                self.monitor = monitor
+                                return
+                    except Exception as e:
+                        logger.debug(f"Failed to get capabilities for a monitor: {e}")
+
+                # Fallback: if we found any monitor but couldn't match MSI by name, 
+                # just pick the first one as many MSI monitors don't report mfg/model correctly via DDC.
+                if found_monitors:
+                    logger.warning("No explicit MSI monitor found via capabilities. Using first detected monitor as fallback.")
+                    self.monitor = found_monitors[0]
+                    return
             except Exception as e:
-                logger.debug(f"monitorcontrol detection failed: {e}")
+                logger.error(f"monitorcontrol detection process failed: {e}")
 
         # 2. Try ddcutil fallback (Linux only)
         if platform.system() == "Linux":
@@ -67,11 +81,14 @@ class MSIMonitor:
                          logger.info(f"Found MSI monitor via ddcutil on bus {current_bus}")
                          self.bus = current_bus
                          return
+                
+                # Further fallback for Linux: if we have any bus, use the first one if detection was inconclusive
+                # but ddcutil detect usually has some output.
             except Exception as e:
-                logger.debug(f"ddcutil detection failed: {e}")
+                logger.error(f"ddcutil detection failed: {e}")
 
         if not self.monitor and self.bus is None:
-             raise RuntimeError("Could not detect MSI monitor via monitorcontrol or ddcutil.")
+             raise RuntimeError("Could not detect any DDC/CI compatible monitor.")
 
     def get_input_source(self) -> int:
         """

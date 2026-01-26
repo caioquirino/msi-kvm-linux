@@ -75,10 +75,42 @@ class MSIWindowsGUI:
         root.title("MSI KVM Settings")
         root.geometry("400x500")
         
-        # Simple list of inputs with checkboxes and names
-        # ... implementation details ...
-        label = tk.Label(root, text="Settings window (Placeholder)")
-        label.pack(pady=20)
+        frame = ttk.Frame(root, padding="10")
+        frame.pack(fill=tk.BOTH, expand=True)
+
+        tk.Label(frame, text="Active Inputs", font=("Arial", 12, "bold")).pack(anchor=tk.W, pady=(0, 10))
+        tk.Label(frame, text="Choose which inputs to show in the tray menu.", wraplength=350).pack(anchor=tk.W, pady=(0, 10))
+
+        inputs = self.config_manager.get_inputs()
+        sorted_keys = sorted(inputs.keys(), key=lambda x: int(x, 16))
+        
+        vars_map = {}
+
+        for hex_code in sorted_keys:
+            data = inputs[hex_code]
+            f = ttk.Frame(frame)
+            f.pack(fill=tk.X, pady=2)
+            
+            var = tk.BooleanVar(value=data.get("visible", True))
+            chk = ttk.Checkbutton(f, variable=var)
+            chk.pack(side=tk.LEFT)
+            
+            entry = ttk.Entry(f)
+            entry.insert(0, data.get("name", f"Input {hex_code}"))
+            entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=5)
+            
+            vars_map[hex_code] = (var, entry)
+
+        def save():
+            cfg = self.config_manager.config
+            for hex_code, (var, entry) in vars_map.items():
+                cfg["inputs"][hex_code]["visible"] = var.get()
+                cfg["inputs"][hex_code]["name"] = entry.get()
+            self.config_manager.save_config(cfg)
+            self.on_refresh()
+            root.destroy()
+
+        ttk.Button(frame, text="Save", command=save).pack(pady=20)
         
         root.mainloop()
 
