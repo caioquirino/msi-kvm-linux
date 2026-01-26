@@ -13,7 +13,7 @@ rm -rf "$STAGING_DIR"
 mkdir -p "$STAGING_DIR"
 
 # Install to staging directory
-python3 setup.py install --root="$STAGING_DIR" --optimize=1
+python3 setup.py install --root="$STAGING_DIR" --prefix=/usr --optimize=1
 
 # --- Build .deb ---
 echo "Building .deb package..."
