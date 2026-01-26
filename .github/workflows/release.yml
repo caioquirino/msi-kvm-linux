@@ -4,11 +4,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'setup.py'
-      - 'PKGBUILD'
-      - '.github/workflows/release.yml'
-      - 'scripts/build_packages.sh'
   workflow_dispatch:
 
 jobs:
