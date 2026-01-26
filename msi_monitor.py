@@ -44,9 +44,14 @@ class MSIMonitor:
                             caps = monitor.get_vcp_capabilities()
                             model = caps.get('model', '').upper()
                             mfg = caps.get('mfg', '').upper()
-                            logger.info(f"Found monitor: {mfg} {model}")
-                            if "MSI" in model or "MSI" in mfg or "MAG" in model or "MPG" in model:
-                                logger.info(f"Matched MSI monitor via capabilities: {model}")
+                            # Also check monitor name if capabilities are sparse
+                            name = getattr(monitor, 'name', '').upper()
+                            
+                            logger.info(f"Checking monitor: {mfg} | {model} | {name}")
+                            
+                            keywords = ["MSI", "MICROSTEP", "MAG", "MPG", "321URX"]
+                            if any(k in model or k in mfg or k in name for k in keywords):
+                                logger.info(f"Matched MSI monitor: {model or name}")
                                 self.monitor = monitor
                                 return
                     except Exception as e:
@@ -81,9 +86,6 @@ class MSIMonitor:
                          logger.info(f"Found MSI monitor via ddcutil on bus {current_bus}")
                          self.bus = current_bus
                          return
-                
-                # Further fallback for Linux: if we have any bus, use the first one if detection was inconclusive
-                # but ddcutil detect usually has some output.
             except Exception as e:
                 logger.error(f"ddcutil detection failed: {e}")
 
@@ -96,7 +98,11 @@ class MSIMonitor:
         """
         if self.monitor:
             with self.monitor:
-                return self.monitor.get_vcp_feature(self.VCP_INPUT_SOURCE)
+                # Returns an InputSource enum or int depending on version
+                res = self.monitor.get_input_source()
+                if hasattr(res, 'value'):
+                    return res.value
+                return int(res)
         
         if self.bus is not None:
              cmd = ['ddcutil', 'getvcp', f"0x{self.VCP_INPUT_SOURCE:02x}", '--bus', str(self.bus)]
@@ -116,7 +122,8 @@ class MSIMonitor:
         if self.monitor:
             logger.info(f"Setting input source to 0x{source_hex:02x} via monitorcontrol...")
             with self.monitor:
-                self.monitor.set_vcp_feature(self.VCP_INPUT_SOURCE, source_hex)
+                # monitorcontrol handles int values for input source
+                self.monitor.set_input_source(source_hex)
             return
 
         if self.bus is not None:
