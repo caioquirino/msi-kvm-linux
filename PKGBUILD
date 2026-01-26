@@ -1,6 +1,6 @@
 # Maintainer: Caio Quirino <your.email@example.com>
 pkgname=msi-kvm-git
-pkgver=r14.35322e0
+pkgver=r7.e584000
 pkgrel=1
 pkgdesc="Control input switching for MSI MPG 321URX QD-OLED monitors via DDC/CI"
 arch=('any')
