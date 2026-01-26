@@ -97,77 +97,75 @@ class MSIWindowsGUI:
 
     def on_open_settings(self, icon=None, item=None):
         logger.info("Settings menu item clicked")
-        # Use root.after to ensure thread safety with Tkinter
+        # Ensure the main thread handles the window showing
         self.root.after(0, self._show_settings)
 
     def _show_settings(self):
         logger.info("Inside _show_settings")
         try:
-            if self.settings_window and self.settings_window.winfo_exists():
-                logger.info("Settings window already exists, lifting.")
-                self.settings_window.deiconify()
-                self.settings_window.lift()
-                self.settings_window.focus_force()
-                return
-
-            logger.info("Creating new settings window")
-            self.settings_window = tk.Toplevel(self.root)
-            self.settings_window.title("MSI KVM Settings")
-            self.settings_window.geometry("400x550")
-            self.settings_window.resizable(False, False)
-            
-            # Remove Min/Max buttons (tool window style or resizable=False usually handles it on Windows)
-            self.settings_window.transient(self.root)
-            
-            frame = ttk.Frame(self.settings_window, padding="20")
-            frame.pack(fill=tk.BOTH, expand=True)
-
-            tk.Label(frame, text="Active Inputs", font=("Segoe UI", 12, "bold")).pack(anchor=tk.W, pady=(0, 5))
-            tk.Label(frame, text="Choose which inputs to show in the tray menu.", font=("Segoe UI", 9), wraplength=350, fg="#666").pack(anchor=tk.W, pady=(0, 20))
-
-            inputs = self.config_manager.get_inputs()
-            sorted_keys = sorted(inputs.keys(), key=lambda x: int(x, 16))
-            
-            vars_map = {}
-
-            for hex_code in sorted_keys:
-                data = inputs[hex_code]
-                f = ttk.Frame(frame)
-                f.pack(fill=tk.X, pady=5)
+            if not self.settings_window or not self.settings_window.winfo_exists():
+                logger.info("Creating new settings window")
+                self.settings_window = tk.Toplevel(self.root)
+                self.settings_window.title("MSI KVM Settings")
+                self.settings_window.geometry("400x550")
+                self.settings_window.resizable(False, False)
                 
-                var = tk.BooleanVar(value=data.get("visible", True))
-                ttk.Checkbutton(f, variable=var).pack(side=tk.LEFT)
+                # We don't use transient(self.root) here because root is withdrawn
+                # which can sometimes lead to the child being hidden too.
                 
-                entry = ttk.Entry(f, font=("Segoe UI", 9))
-                entry.insert(0, data.get("name", f"Input {hex_code}"))
-                entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=10)
+                frame = ttk.Frame(self.settings_window, padding="20")
+                frame.pack(fill=tk.BOTH, expand=True)
+
+                tk.Label(frame, text="Active Inputs", font=("Segoe UI", 12, "bold")).pack(anchor=tk.W, pady=(0, 5))
+                tk.Label(frame, text="Choose which inputs to show in the tray menu.", font=("Segoe UI", 9), wraplength=350, fg="#666").pack(anchor=tk.W, pady=(0, 20))
+
+                inputs = self.config_manager.get_inputs()
+                sorted_keys = sorted(inputs.keys(), key=lambda x: int(x, 16))
                 
-                vars_map[hex_code] = (var, entry)
+                vars_map = {}
 
-            def save():
-                logger.info("Saving settings")
-                cfg = self.config_manager.config
-                for hex_code, (var, entry) in vars_map.items():
-                    cfg["inputs"][hex_code]["visible"] = var.get()
-                    cfg["inputs"][hex_code]["name"] = entry.get()
-                self.config_manager.save_config(cfg)
-                self.on_refresh()
-                self.settings_window.destroy()
+                for hex_code in sorted_keys:
+                    data = inputs[hex_code]
+                    f = ttk.Frame(frame)
+                    f.pack(fill=tk.X, pady=5)
+                    
+                    var = tk.BooleanVar(value=data.get("visible", True))
+                    ttk.Checkbutton(f, variable=var).pack(side=tk.LEFT)
+                    
+                    entry = ttk.Entry(f, font=("Segoe UI", 9))
+                    entry.insert(0, data.get("name", f"Input {hex_code}"))
+                    entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=10)
+                    
+                    vars_map[hex_code] = (var, entry)
 
-            button_frame = ttk.Frame(frame)
-            button_frame.pack(fill=tk.X, pady=(30, 0))
+                def save():
+                    logger.info("Saving settings")
+                    cfg = self.config_manager.config
+                    for hex_code, (var, entry) in vars_map.items():
+                        cfg["inputs"][hex_code]["visible"] = var.get()
+                        cfg["inputs"][hex_code]["name"] = entry.get()
+                    self.config_manager.save_config(cfg)
+                    self.on_refresh()
+                    self.settings_window.withdraw() # Just hide it
+
+                button_frame = ttk.Frame(frame)
+                button_frame.pack(fill=tk.X, pady=(30, 0))
+                
+                ttk.Button(button_frame, text="Save Settings", command=save).pack(side=tk.RIGHT)
+                ttk.Button(button_frame, text="Cancel", command=self.settings_window.withdraw).pack(side=tk.RIGHT, padx=10)
+
+                # Handle close button by hiding instead of destroying
+                self.settings_window.protocol("WM_DELETE_WINDOW", self.settings_window.withdraw)
             
-            ttk.Button(button_frame, text="Save Settings", command=save).pack(side=tk.RIGHT)
-            ttk.Button(button_frame, text="Cancel", command=self.settings_window.destroy).pack(side=tk.RIGHT, padx=10)
-
-            # Handle close button
-            self.settings_window.protocol("WM_DELETE_WINDOW", self.settings_window.destroy)
-            
-            # Force visibility
+            # Show and bring to front
             self.settings_window.deiconify()
             self.settings_window.lift()
             self.settings_window.focus_force()
-            logger.info("Settings window created and displayed")
+            self.settings_window.update() # Force update to make sure it draws immediately
+            logger.info("Settings window should now be visible")
+            
+        except Exception as e:
+            logger.error(f"Failed to show settings: {e}")
             
         except Exception as e:
             logger.error(f"Failed to show settings: {e}")
