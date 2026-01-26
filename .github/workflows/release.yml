@@ -85,18 +85,19 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyinstaller pystray Pillow monitorcontrol
 
-      - name: Build Executable
+      - name: Build Executables
         run: |
-          # --onefile creates a single self-contained .exe
-          # --noconsole hides the cmd window
-          # We don't need --add-data if we don't have external assets like icons yet, 
-          # but we can keep it for future use.
-          pyinstaller --noconsole --onefile --name msi-kvm-windows msi_gui_windows.py
+          # Build GUI version (no console)
+          pyinstaller --noconsole --onefile --name msi-kvm-gui msi_gui_windows.py
+          # Build CLI version (with console)
+          pyinstaller --onefile --name msi-kvm msi_kvm.py
 
-      - name: Upload Release Asset
+      - name: Upload Release Assets
         uses: softprops/action-gh-release@v1
         with:
-          files: dist/msi-kvm-windows.exe
+          files: |
+            dist/msi-kvm-gui.exe
+            dist/msi-kvm.exe
           tag_name: v${{ github.run_number }}
           name: Release v${{ github.run_number }}
           draft: false
