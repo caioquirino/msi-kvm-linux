@@ -6,6 +6,7 @@ import gi
 import shutil
 import subprocess
 import os
+import time
 
 gi.require_version('Gtk', '3.0')
 gi.require_version('Handy', '1')
@@ -32,6 +33,8 @@ class MSIGUIApp(Gtk.Application):
         self.monitor = None
         self.indicator = None
         self.active_input = None
+        self._refresh_lock = threading.Lock()
+        self._last_menu_refresh = 0.0
         
         # Connect to system signals to handle Ctrl+C nicely
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, self.quit)
@@ -43,18 +46,45 @@ class MSIGUIApp(Gtk.Application):
     def do_activate(self):
         self.init_tray()
         self.refresh_status() # Check status on startup
+        self.watch_menu_open()
         
-        # Poll status every 5 seconds to detect external changes
-        GLib.timeout_add_seconds(5, self.refresh_status_bool)
-        
+        # No background polling: every DDC/CI query can stall the GPU's display engine
+        # and cause frame hitches in games. The status is refreshed on demand instead:
+        # startup, when the tray menu is opened, after switching, and when Settings opens.
         # Keep the application running even if no window is visible
         self.hold()
         print("MSI KVM GUI started. Look for the 'video-display' icon in your system tray.")
 
-    def refresh_status_bool(self):
-        """Wrapper for refresh_status that returns True to keep GLib timeout alive."""
-        self.refresh_status()
-        return True
+    def watch_menu_open(self):
+        """Refresh the active input whenever the tray menu is opened.
+
+        The AppIndicator library does not expose a "menu opened" signal, and the Gtk
+        menu's "show" signal does not fire when the host (e.g. KDE) opens the menu.
+        The host announces it with the dbusmenu AboutToShow call, so watch for that
+        on our own D-Bus connection.
+        """
+        conn = self.get_dbus_connection()
+        if conn is None:
+            logger.warning("No D-Bus connection; status will only refresh on demand")
+            return
+        conn.add_filter(self._on_dbus_message)
+
+    def _on_dbus_message(self, connection, message, incoming):
+        # Runs on GDBus's worker thread: keep it trivial and hand off to the main loop.
+        if (incoming
+                and message.get_message_type() == Gio.DBusMessageType.METHOD_CALL
+                and message.get_interface() == "com.canonical.dbusmenu"
+                and message.get_member() == "AboutToShow"):
+            GLib.idle_add(self.on_menu_opened)
+        return message
+
+    def on_menu_opened(self):
+        # Hosts can send AboutToShow several times per open; query at most once per second.
+        now = time.monotonic()
+        if now - self._last_menu_refresh >= 1.0:
+            self._last_menu_refresh = now
+            self.refresh_status()
+        return False
 
     def init_monitor(self):
         try:
@@ -67,16 +97,22 @@ class MSIGUIApp(Gtk.Application):
         threading.Thread(target=self._status_thread).start()
 
     def _status_thread(self):
-        if not self.monitor:
-            self.init_monitor()
-        
-        if self.monitor:
-            try:
-                code = self.monitor.get_input_source()
-                # Schedule UI update on main thread
-                GLib.idle_add(self.update_active_input, code)
-            except Exception as e:
-                print(f"Failed to get status: {e}")
+        # Skip if a query is already running, so DDC/CI calls never pile up.
+        if not self._refresh_lock.acquire(blocking=False):
+            return
+        try:
+            if not self.monitor:
+                self.init_monitor()
+
+            if self.monitor:
+                try:
+                    code = self.monitor.get_input_source()
+                    # Schedule UI update on main thread
+                    GLib.idle_add(self.update_active_input, code)
+                except Exception as e:
+                    print(f"Failed to get status: {e}")
+        finally:
+            self._refresh_lock.release()
 
     def update_active_input(self, hex_code):
         if self.active_input == hex_code:
